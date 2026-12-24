@@ -1,0 +1,28 @@
+# Morgan Vale's preferences. Fictional.
+version = 1
+
+[search]
+titles = [
+  "Director or above + Customer Success",
+  "Director or above + Customer Experience",
+  "Director or above + Support",
+  "Director or above + Professional Services",
+  "Chief Customer Officer",
+]
+exclude_title_words = ["Assistant", "Associate Director", "Intern"]
+pay_floor = 220000
+currency = "USD"
+keep_unlisted_pay = true
+
+[location]
+country = "US"
+home_region = "CO"
+home_metro = "Denver"
+metros = ["Denver"]
+regions = []
+remote = "country"
+
+[companies]
+targets = []
+skip = ["Initech"]
+use_seed_list = true

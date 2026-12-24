@@ -1,0 +1,42 @@
+{
+  "description": "The submit lock: applications go out only when the user names them. Also begins setup for a new user, and keeps what the user's live tracker says each time it's read",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/jobsearch\" hook start", "timeout": 10 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/jobsearch\" hook prompt", "timeout": 10 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|NotebookEdit|SendMessage|CronCreate|ScheduleWakeup|RemoteTrigger|mcp__.*__(start_session|send_message|hand_off_to_session|create_scheduled_task|update_scheduled_task|run_in_terminal)|mcp__claude-in-chrome__.*|mcp__Claude_Browser__.*|mcp__Control_Chrome__.*|mcp__computer-use__.*",
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/jobsearch\" hook guard", "timeout": 10 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__claude-in-chrome__.*|mcp__Claude_Browser__.*",
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/jobsearch\" hook tabs", "timeout": 10 }
+        ]
+      },
+      {
+        "matcher": "mcp__.*__(read|update)",
+        "hooks": [
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/jobsearch\" hook tracker", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}
