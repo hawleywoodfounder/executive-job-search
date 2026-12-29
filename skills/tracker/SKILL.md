@@ -31,6 +31,8 @@ Statuses, grades, details and people changes land in the database first. Put the
 2. When it prints an update, send it once with the connector's `update` tool, exactly as printed. Don't change, split or add edits, and never edit the tracker any other way.
 3. Run `jobsearch audit`, with the reads it asks for. Zero mismatches is the only pass.
 
+**A row waiting for the user's word doesn't stop anything.** When the user marks a role as sent on the tracker, the submit lock needs them to name it in chat too. Until then `sync` and `audit` list it under "Waiting for the user's word", leave it as it is on both sides, and go on with the rest. Do the same: carry on, and at the end give the user the exact sentence to send, with every waiting role in it. Never prepare, fill in or submit a role that's waiting there, and never change its mark on the tracker.
+
 **If either side fails, stop.** Say which side has the change and which doesn't, and record nothing else until the audit passes. A refused update changed nothing: when it says the revision moved, someone edited the tracker, so read again and run `jobsearch sync` again. The CLI also refuses a new status while an older change is waiting.
 
 When `sync` reports a change on both sides, show the user the two values and ask which is right. Then run it again with `--tracker-wins <id>` or `--database-wins <id>`. A row the user edited on the tracker is loaded by itself, since the tracker wins. A new row that might be a role already tracked needs `--same <row>=<id>` or `--separate <row>`: ask which.

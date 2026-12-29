@@ -5,6 +5,9 @@ said when they last agreed, so a difference says which side changed:
 "database" has to be written to the tracker, "tracker" is the user's own edit
 and wins, and "both" is the user's to settle.
 
+A row the user marked as sent, which the submit lock won't accept yet, waits by
+itself: it's listed apart, neither side of it changes, and the rest goes on.
+
 This module only reads the live tracker's saved cells and works out edits.
 Claude sends the edits, reads the sheet again, and audits.
 """
@@ -15,6 +18,7 @@ import json
 import re
 import sqlite3
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -42,6 +46,7 @@ LABELS = {
 READY = ("Resume ready", "Applying")
 PASSED = "Not applying"
 SENT = ("Applied", "Recruiter screen", "Interviewing", "Offer", "Rejected")
+STATUS_OF = {label: status for status, label in LABELS.items() if label in SENT}
 COUNTS = ("outreaches", "recruiter_calls")
 # One read answers about 190 KB, which a few hundred long rows can pass.
 ROWS_PER_READ = 150
@@ -107,6 +112,8 @@ class Audit:
     unknown: list[dict] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     counts: list[dict] = field(default_factory=list)
+    # Rows marked as sent that the user hasn't named in chat. They hold nothing else up.
+    unconfirmed: list[dict] = field(default_factory=list)
     # Roles passed over in a search, never seen by the user. They stay in the database.
     skipped_in_search: int = 0
     undecided: int = 0
@@ -391,18 +398,54 @@ def _side(theirs: Any, ours: Any, agreed: dict | None, name: str) -> str:
     return "database" if theirs == agreed[name] else "both"
 
 
-def compare(conn: sqlite3.Connection, sheet: Sheet) -> tuple[Audit, dict[int, dict]]:
-    """Every difference, without changing anything."""
+def _unsent(app: dict | None) -> bool:
+    return app is None or not (app["applied_on"] or tracker.went_out(app["status"]))
+
+
+def _newly_sent(row: Row, app: dict | None, agreed: dict | None) -> bool:
+    """Whether the user's own edit to a row is the first to say it was sent."""
+    status = row.raw["status"]
+    return status in SENT and _unsent(app) and not (agreed and agreed["status"] == status)
+
+
+# Says whether the submit lock lets an application be recorded as sent: given its
+# ID, or None for a new row, its company, its title and the status.
+Confirms = Callable[[int | None, str, str, str], bool]
+
+
+def compare(
+    conn: sqlite3.Connection, sheet: Sheet, confirms: Confirms | None = None
+) -> tuple[Audit, dict[int, dict]]:
+    """Every difference, without changing anything.
+
+    `confirms` sets aside the rows the submit lock refuses. Without it, none are.
+    """
     fields, states = tracker.custom_fields(conn), _states(conn)
     pairs, repeats = _pair(conn, sheet)
     result = Audit(rows=len(sheet.rows), matched=len(pairs), problems=sheet.problems + repeats)
     for row in sheet.rows:
         app = pairs.get(row.number)
+        state = states.get(app["id"]) if app else None
+        agreed = json.loads(state["agreed"]) if state and state["agreed"] else None
+        if confirms and _newly_sent(row, app, agreed):
+            # The names the database has, since the user's words are checked against those.
+            company = app["company"] if app else str(row.raw["company"])
+            title = app["title"] if app else str(row.raw["role"])
+            status = row.raw["status"]
+            if not confirms(app["id"] if app else None, company, title, STATUS_OF[status]):
+                result.unconfirmed.append(
+                    {
+                        "application_id": app["id"] if app else None,
+                        "row": row.number,
+                        "company": company,
+                        "title": title,
+                        "status": status,
+                    }
+                )
+                continue
         if app is None:
             result.unknown.append({"row": row.number, "name": row.name})
             continue
-        state = states.get(app["id"])
-        agreed = json.loads(state["agreed"]) if state and state["agreed"] else None
         theirs, ours = seen(row), held(app, fields.get(app["id"], {}), state)
         if state is None:
             # The first comparison is where the notes and the exact wording come from.
@@ -463,9 +506,14 @@ def settle(
     conn: sqlite3.Connection, sheet: Sheet, result: Audit, pairs: dict[int, dict], now: str
 ) -> None:
     """Remember every row both sides agree on, and the counts the user typed."""
-    wrong = {m.application_id for m in result.mismatches}
+    waiting = {item["application_id"]: item["status"] for item in result.unconfirmed}
+    wrong = {m.application_id for m in result.mismatches} | set(waiting)
     done = people.counts(conn)
     with transaction(conn):
+        for app_id, label in waiting.items():
+            if app_id is not None:
+                # Only the tracker's word is kept. The application stays unsent.
+                _keep(conn, app_id, label=label)
         for row in sheet.rows:
             app = pairs.get(row.number)
             if app and app["id"] not in wrong:
@@ -484,6 +532,19 @@ def settle(
                     " DO UPDATE SET typed = max(typed, excluded.typed)",
                     (name, extra),
                 )
+
+
+def unconfirmed(conn: sqlite3.Connection) -> set[int]:
+    """Applications the tracker says were sent, and the user hasn't named in chat."""
+    states, found = _states(conn), set()
+    for app in tracker.applications(conn):
+        state = states.get(app["id"])
+        if state and state["label"] in SENT and _unsent(app):
+            agreed = json.loads(state["agreed"]) if state["agreed"] else None
+            # One corrected here says "sent" there only until the next sync.
+            if not (agreed and agreed["status"] == state["label"]):
+                found.add(app["id"])
+    return found
 
 
 def choose(conn: sqlite3.Connection, result: Audit, app_id: int, winner: str) -> None:
@@ -713,11 +774,12 @@ def overdue(conn: sqlite3.Connection, now: datetime | None = None) -> list[str]:
         ).fetchall()
     )
     now = now or datetime.now(UTC)
-    late, ruled_out = [], tracker.ruled_out(conn)
+    late, ruled_out, aside = [], tracker.ruled_out(conn), unconfirmed(conn)
     for app in tracker.applications(conn):
         state = states.get(app["id"])
         if (
-            not belongs(app, state, ruled_out)
+            app["id"] in aside
+            or not belongs(app, state, ruled_out)
             or now - datetime.fromisoformat(latest[app["id"]]) <= WAIT
         ):
             continue

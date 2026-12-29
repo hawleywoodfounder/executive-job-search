@@ -347,13 +347,87 @@ def test_the_audit_checks_the_sheet_itself(run, seeded):
     assert "B is 3.0 points, not 2.0" in problems
 
 
-def test_a_role_the_user_never_named_cannot_be_loaded_as_sent(run, seeded, ws):
+@pytest.fixture
+def marked(run, seeded, ws):
+    """A row the user marked as sent, with the lock on and nothing said in chat."""
     prefs_edit.update(ws.root / "jobsearch.toml", "apply.submit_lock", True)
     seeded.set(4, "date_applied", {"date": "2026-12-20"})
     seeded.set(4, "status", "Applied")
-    assert "Vandelay" in run("sync", code=1)
-    submit_lock.remember("I applied to Vandelay.")
+    return seeded
+
+
+def status_of(run, company):
+    return next(a["status"] for a in run("list") if a["company"] == company)
+
+
+def test_a_role_the_user_never_named_waits_by_itself(run, marked, ws):
+    run("set", str(ids(ws)["Globex"]), "contact=Sam")
+    marked.set(3, "contact", "Dana")
+    done = run("sync")
+    # The rest goes both ways, and the row that waits isn't touched on either side.
+    assert done["loaded"] == 1
+    marked.send(done["update"])
+    assert marked.get(2, "contact") == "Sam"
+    assert marked.get(4, "status") == "Applied"
+    assert status_of(run, "Vandelay") == "skipped"
+    after = run("audit")
+    assert after["passed"]
+    assert [(w["company"], w["status"]) for w in after["unconfirmed"]] == [("Vandelay", "Applied")]
+
+
+def test_naming_it_in_chat_settles_it(run, marked, ws):
     run("sync")
+    submit_lock.remember("I applied to Vandelay.")
+    assert run("sync")["loaded"] == 1
+    assert status_of(run, "Vandelay") == "applied"
+    after = run("audit")
+    assert (after["passed"], after["unconfirmed"]) == (True, [])
+
+
+def test_a_new_row_marked_as_sent_waits_too(run, seeded, ws):
+    prefs_edit.update(ws.root / "jobsearch.toml", "apply.submit_lock", True)
+    seeded.sheets["Applications"][5] = ["Hooli", "VP Support", "Applied", {"date": "2026-12-20"}]
+    seeded.revision += 1
+    after = run("sync")
+    assert (after["loaded"], after["update"]) == (0, None)
+    assert [w["application_id"] for w in after["audit"]["unconfirmed"]] == [None]
+    assert "Hooli" not in ids(ws)
+
+
+def test_a_row_that_waits_doesnt_stop_other_changes(run, marked, ws, monkeypatch):
+    run("sync")
+    run("set", str(ids(ws)["Vandelay"]), "contact=Lee")
+    monkeypatch.setattr(sync, "WAIT", timedelta(seconds=-1))
+    run("set-status", str(ids(ws)["Globex"]), "screen")
+
+
+def test_taking_the_mark_off_settles_it(run, marked, ws):
+    run("sync")
+    marked.set(4, "status", "Not applying")
+    after = run("sync")["audit"]
+    assert (after["passed"], after["unconfirmed"]) == (True, [])
+    conn = db.open_workspace_db(ws.db_path, ws.backups_dir)
+    assert sync.unconfirmed(conn) == set()
+    conn.close()
+
+
+def test_a_correction_here_isnt_taken_for_the_users_mark(run, seeded, ws):
+    prefs_edit.update(ws.root / "jobsearch.toml", "apply.submit_lock", True)
+    app = track(run, "Hooli", "VP Support")
+    push(run, seeded)
+    assert run("audit")["passed"]
+    submit_lock.remember("I applied to Hooli.")
+    run("set-status", app, "applied")
+    push(run, seeded)
+    assert run("audit")["passed"]
+    run("set-status", app, "approved", "--correct", "--note", "It never went out")
+    conn = db.open_workspace_db(ws.db_path, ws.backups_dir)
+    assert sync.unconfirmed(conn) == set()
+    conn.close()
+    # The tracker still says what this side said before, so this side's change goes there.
+    found = run("audit", code=1)
+    assert found["unconfirmed"] == []
+    assert {m["side"] for m in found["mismatches"]} == {"database"}
 
 
 def test_withdrawn_and_silent_applications_still_count(run, seeded, ws):

@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from jobsearch import live, prefs, start, submit_lock, tracker
+from jobsearch import importer, live, prefs, start, submit_lock, tracker
 from jobsearch.commands.common import CommandError, emit, open_tracker
 from jobsearch.workspace import find as find_workspace
 
@@ -29,6 +29,24 @@ def check(conn, ws, app: submit_lock.App, status: str = "applied") -> str | None
         return None
     others = [other for other in unsent(conn) if other.id != app.id]
     return submit_lock.require(app, others, reply=status != "applied")
+
+
+def confirms(conn, ws):
+    """Says whether the lock would let an application be recorded as sent, for `sync.compare`.
+
+    None on the first load, which brings in history the user never named.
+    """
+    if importer.first_import(conn):
+        return None
+
+    def allowed(app_id: int | None, company: str, title: str, status: str) -> bool:
+        try:
+            check(conn, ws, submit_lock.App(app_id or 0, company, title), status)
+        except submit_lock.SubmitLocked:
+            return False
+        return True
+
+    return allowed
 
 
 def _deny(reason: str) -> None:

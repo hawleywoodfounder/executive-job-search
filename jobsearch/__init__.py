@@ -4,4 +4,4 @@ Uses only the Python standard library, because Claude Code plugins can't
 install Python packages.
 """
 
-__version__ = "0.10.0"
+__version__ = "0.10.1"

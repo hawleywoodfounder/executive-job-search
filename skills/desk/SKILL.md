@@ -18,7 +18,7 @@ Look up `tracker.link` with the artifact connector's `get_artifact` tool. Its `r
 
 ## 2. Read the picks
 
-1. Follow `/jobsearch:tracker` until `jobsearch audit` passes.
+1. Follow `/jobsearch:tracker` until `jobsearch audit` passes. Rows waiting for the user's word don't stop a run: go on, and list them in the report.
 2. Run `jobsearch desk`, make any reads it lists, and run it again.
 3. When it prints an update, send it once, exactly as printed. A refused update changed nothing on the sheet: the user was typing. Read again and run `jobsearch desk` again.
 4. Run `jobsearch sync`, send its update if there is one, and pass `jobsearch audit`. A skipped role becomes "Not applying" here.
@@ -30,7 +30,7 @@ If either side fails, stop and say which side has the change.
 **Each role under "To prepare"**, at most three in one run, best grade first. Follow steps 1 to 7 of `/jobsearch:apply`, with these differences, since nobody is there to answer:
 
 - Don't wait for an answer. Put each thing only the user knows on the tracker with `jobsearch ask '<question>' --application <id>`: a claim that doesn't trace, an essay the company wants in their own words, a form question the profile doesn't cover, or a resume file that already exists. One question per row, in plain words, with a suggested answer when there is one. Go on with what doesn't depend on it.
-- Keep the row current with `jobsearch review <id> --progress '<where it stands>'`, such as "Resume built. Waiting for 2 answers."
+- Keep the row current with `jobsearch review <id> --progress '<where it stands>'`, such as "Resume built. Waiting for 2 answers." Start it with "Resume built", "Form filled", "Needs you" or "Ready to submit": the role's next step on the main sheet then says the same.
 - Once the resume is filed, run `jobsearch set <id> resume_file='<file name without extension>'`.
 - Fill the form up to the Submit button, register it with `jobsearch form`, and leave its tab open. Leave passwords, new accounts, agreements, ID numbers and CAPTCHAs for the user.
 - When everything is filled in, set the progress to "Ready to submit" and add what's left for them, such as "Ready to submit. Tick the arbitration box."
@@ -50,6 +50,6 @@ A role is on To Review once it's graded and still `found` or `approved`. For eac
 
 1. Write `.cache/daily-report.md` in the workspace: `## ` headings with one `- ` line for each thing. Use **News**, **New roles**, **Drafts to send**, **Prepared today**, **Didn't get done**. Leave out empty ones. Don't put scoreboard numbers in it: `jobsearch desk` adds those from the tracker, along with what's waiting for the user.
 2. Run steps 2.2 to 2.4 again, so the tabs show it all.
-3. In chat, say in a few lines what changed, and which applications are ready. Tell the user they can name them in one message, such as "Submit Initech and Globex", or press Submit on the open forms and then say "I applied to Initech". Then stop.
+3. In chat, say in a few lines what changed, and which applications are ready. For roles marked as sent that wait for the user's word, give the one sentence to send, such as "I applied to Initech Support Lead and Globex Head of Support". Tell the user they can name them in one message, such as "Submit Initech and Globex", or press Submit on the open forms and then say "I applied to Initech". Then stop.
 
 When the user names one, continue at step 8 of `/jobsearch:apply`. If its form is no longer open, fill it again, show what's in it, and only then submit.

@@ -190,6 +190,41 @@ def test_apply_asks_for_the_work_and_never_records_it_as_sent(run, book, roles, 
     assert "Ready to submit, by name in chat: Globex" in [r["What"] for r in report(book)]
 
 
+def test_a_role_marked_as_sent_isnt_prepared_again(run, book, roles, ws):
+    prefs_edit.update(ws.root / "jobsearch.toml", "apply.submit_lock", True)
+    for row in (2, 3):
+        book.put(desk.REVIEW, row, "Your pick", desk.APPLY)
+    turn(run, book)
+    place = next(n for n in range(2, 7) if book.get(n, "company") == "Globex")
+    book.set(place, "status", "Applied")
+    run("sync")
+    got = turn(run, book)
+    assert [p["company"] for p in got["prepare"]] == ["Initech"]
+    rows = {r["Company"]: r["Progress"] for r in book.table(desk.REVIEW)}
+    assert rows["Globex"] == "Marked as sent. Name it in chat to confirm"
+    said = "Marked as sent, to confirm by name in chat: Globex Head of Support"
+    assert said in [r["What"] for r in report(book)]
+    assert statuses(ws)["Globex"] == "approved"
+
+
+def test_the_next_step_follows_the_progress(run, book, roles):
+    app = str(roles["Globex"])
+    place = next(n for n in range(2, 7) if book.get(n, "company") == "Globex")
+    for line in ("Needs you: the site asks for an account.", "Ready to submit. Tick the box."):
+        run("review", app, "--progress", line)
+        turn(run, book)
+        push(run, book)
+        assert run("audit")["passed"]
+        assert book.get(place, "next_step") == line
+    # The user's own words stay.
+    book.set(place, "next_step", "Ask Dana first")
+    run("sync")
+    run("review", app, "--progress", "Ready to submit")
+    turn(run, book)
+    assert run("sync")["update"] is None
+    assert book.get(place, "next_step") == "Ask Dana first"
+
+
 def test_skip_moves_it_to_not_applying(run, book, roles, ws):
     book.put(desk.REVIEW, 2, "Your pick", desk.SKIP)
     assert turn(run, book)["events"][0].startswith("Skipped")

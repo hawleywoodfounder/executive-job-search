@@ -14,7 +14,7 @@ Work through the steps in order. When one can't be done, say why in the summary 
 
 ## 1. Read the tracker
 
-Follow `/jobsearch:tracker`: make the reads, run `jobsearch audit`, and bring the two sides together if they differ. If it can't pass, record nothing in step 2: report what the emails say instead.
+Follow `/jobsearch:tracker`: make the reads, run `jobsearch audit`, and bring the two sides together if they differ. If it can't pass, record nothing in step 2: report what the emails say instead. Rows waiting for the user's word aren't a failure, so go on.
 
 ## 2. Check the inbox
 

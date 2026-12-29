@@ -50,7 +50,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
         return _read_first(args, loaded.tracker, reads)
     sheet = sync.read(cells, loaded.tracker)
     with open_tracker(ws) as conn:
-        result, pairs = sync.compare(conn, sheet)
+        result, pairs = sync.compare(conn, sheet, lock.confirms(conn, ws))
         sync.settle(conn, sheet, result, pairs, tracker.Clock().now)
     emit(result.to_dict(), args.json, render(result))
     return 1 if result.total else 0
@@ -81,6 +81,7 @@ def render(result: sync.Audit) -> str:
     for gap in result.counts:
         name = gap["count"].replace("_", " ")
         lines.append(f"  {name}: tracker {gap['tracker']}, database {gap['database']}")
+    lines += waiting_lines(result)
     if result.skipped_in_search:
         lines.append(f"Only in the database: {result.skipped_in_search} roles skipped in searches.")
     if result.undecided:
@@ -88,6 +89,16 @@ def render(result: sync.Audit) -> str:
     if result.total:
         lines.append("Run `jobsearch sync`.")
     return "\n".join(lines)
+
+
+def waiting_lines(result: sync.Audit) -> list[str]:
+    """What the user has to say in chat before these rows count as sent here."""
+    return [
+        f"Waiting for the user's word: row {item['row']} {item['company']}: {item['title']} says "
+        f"{item['status']} on the tracker. It isn't recorded as sent until they say "
+        f'"I applied to {item["company"]} {item["title"]}". Nothing else waits for it.'
+        for item in result.unconfirmed
+    ]
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
@@ -98,15 +109,15 @@ def cmd_sync(args: argparse.Namespace) -> int:
         return _read_first(args, settings, reads)
     sheet = sync.read(cells, settings)
     with open_tracker(ws) as conn:
-        result, pairs = sync.compare(conn, sheet)
+        result, pairs = sync.compare(conn, sheet, lock.confirms(conn, ws))
         with transaction(conn):
             for app_id in args.tracker_wins:
                 sync.choose(conn, result, app_id, "tracker")
             for app_id in args.database_wins:
                 sync.choose(conn, result, app_id, "database")
-        result, pairs = sync.compare(conn, sheet)
+        result, pairs = sync.compare(conn, sheet, lock.confirms(conn, ws))
         pulled = _pull(conn, ws, loaded, sheet, result, pairs, args)
-        result, pairs = sync.compare(conn, sheet)
+        result, pairs = sync.compare(conn, sheet, lock.confirms(conn, ws))
         sync.settle(conn, sheet, result, pairs, clock.now)
         unsettled = [m for m in result.mismatches if m.side == "both"]
         changes = [] if unsettled else sync.edits(conn, sheet, result, settings, clock)
@@ -130,6 +141,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
             "Send this one update to the tracker, exactly as it is. Then run `jobsearch audit`.",
             json.dumps(update, ensure_ascii=False),
         ]
+        lines += waiting_lines(result)
     else:
         lines.append(render(result))
     data = {
@@ -172,7 +184,7 @@ def cmd_scoreboard(args: argparse.Namespace) -> int:
         return _read_first(args, loaded.tracker, reads)
     sheet = sync.read(cells, loaded.tracker)
     with open_tracker(ws) as conn:
-        result, pairs = sync.compare(conn, sheet)
+        result, pairs = sync.compare(conn, sheet, lock.confirms(conn, ws))
         sync.settle(conn, sheet, result, pairs, tracker.Clock().now)
     board = sync.scoreboard(
         sheet, cells, result, loaded.goals, loaded.tracker.follow_up_days, date.today()

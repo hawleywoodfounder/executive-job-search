@@ -30,6 +30,10 @@ PRIVATE = (FACTS, RULES)
 APPLY, SKIP, LATER = "Apply", "Skip", "Ask me later"
 SUBMIT, REMOVE = "Submit changes", "Remove this"
 READY = "Ready to submit"
+# How a progress line starts. The next step on the main sheet follows it, as long as
+# it still says something the plugin wrote.
+PROGRESS = (READY, "Resume built", "Form filled", "Needs you", "Can't start")
+STEPS = ("Approved. Build the resume.", "Resume ready.", *PROGRESS)
 UNSAVED = "Not saved yet: pick Submit changes"
 # How long an answered question stays in view.
 SHOWN_FOR = timedelta(days=7)
@@ -164,9 +168,13 @@ def undecided(conn: sqlite3.Connection) -> list[dict]:
 
 def to_prepare(conn: sqlite3.Connection) -> list[dict]:
     """Roles the user picked Apply for that aren't ready for them yet."""
-    found = []
+    from jobsearch.sync import unconfirmed  # the sync reads this module's tabs too
+
+    found, aside = [], unconfirmed(conn)
     for app in undecided(conn):
         state = review(conn, app["id"])
+        if app["id"] in aside:
+            continue  # the user says it went out, so nothing is built or filled again
         if state["decision"] == APPLY and not (state["progress"] or "").startswith(READY):
             found.append(app)
     return found
@@ -196,6 +204,21 @@ def _picks(conn, cells, desk: Desk, clock: tracker.Clock, cap: int | None) -> No
             desk.events.append(f"Picked {pick or 'nothing'} for {name}.")
 
 
+def _next_steps(conn: sqlite3.Connection, clock: tracker.Clock) -> None:
+    """Bring each role's next step on the main sheet along with its progress."""
+    from jobsearch.sync import _cut, unconfirmed  # the sync reads this module's tabs too
+
+    fields, aside = tracker.custom_fields(conn), unconfirmed(conn)
+    for app in undecided(conn):
+        progress = review(conn, app["id"])["progress"] or ""
+        now = fields.get(app["id"], {}).get("next_step")
+        if app["status"] != "approved" or app["id"] in aside or _cut(progress) == now:
+            continue
+        # A step in the user's own words stays.
+        if progress.startswith(PROGRESS) and (not now or now.startswith(STEPS)):
+            tracker.store_field(conn, app["id"], "next_step", _cut(progress), clock)
+
+
 def _link(url: str | None, label: str = "Open job") -> Any:
     if not url or not re.match(r"https?://", url):
         return None
@@ -204,15 +227,17 @@ def _link(url: str | None, label: str = "Open job") -> Any:
 
 
 def _review_rows(conn: sqlite3.Connection) -> list[list[Any]]:
-    from jobsearch.sync import _pay_text  # the sync reads this module's tabs too
+    from jobsearch.sync import _pay_text, unconfirmed  # the sync reads this module's tabs too
 
-    fields, rows = tracker.custom_fields(conn), []
+    fields, rows, aside = tracker.custom_fields(conn), [], unconfirmed(conn)
     for app in undecided(conn):
         state, own = review(conn, app["id"]), fields.get(app["id"], {})
         waiting = "Waiting for your pick" if state["decision"] is None else None
         progress = waiting or state["progress"]
         if state["decision"] == APPLY:
             progress = state["progress"] or "Next: build the resume"
+        if app["id"] in aside:
+            progress = "Marked as sent. Name it in chat to confirm"
         rows.append([
             app["company"], app["title"], app["category"] or "Not set yet",
             state["decision"], app["grade"],
@@ -409,7 +434,11 @@ def report_rows(board: list[str], notes: str, waiting: list[str]) -> list[list[A
 
 
 def _waiting(conn: sqlite3.Connection) -> list[str]:
-    states = [(app, review(conn, app["id"])) for app in undecided(conn)]
+    from jobsearch.sync import unconfirmed  # the sync reads this module's tabs too
+
+    aside = unconfirmed(conn)
+    marked = [app for app in undecided(conn) if app["id"] in aside]
+    states = [(a, review(conn, a["id"])) for a in undecided(conn) if a["id"] not in aside]
     ready = [
         app["company"] for app, s in states
         if s["decision"] == APPLY and (s["progress"] or "").startswith(READY)
@@ -419,6 +448,9 @@ def _waiting(conn: sqlite3.Connection) -> list[str]:
     lines = []
     if ready:
         lines.append(f"Ready to submit, by name in chat: {', '.join(ready)}")
+    if marked:
+        names = "; ".join(f"{app['company']} {app['title']}" for app in marked)
+        lines.append(f"Marked as sent, to confirm by name in chat: {names}")
     if picks:
         lines.append(f"Roles waiting for your pick on To Review: {picks}")
     if open_ones:
@@ -450,6 +482,7 @@ def collect(
             changed = _edits_to(cells, TABS[name], files[name], desk, clock.today)
             if changed != files[name] and any(name in event for event in desk.events):
                 desk.files[name] = changed
+    _next_steps(conn, clock)
     desk.rows[REVIEW] = _review_rows(conn)
     return desk
 

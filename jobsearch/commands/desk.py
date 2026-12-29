@@ -8,6 +8,7 @@ from dataclasses import asdict
 from datetime import date, datetime
 
 from jobsearch import desk, live, start, sync, tracker, watchlist
+from jobsearch.commands import lock
 from jobsearch.commands.common import CommandError, emit, open_tracker
 from jobsearch.commands.sync import _address, _board_text, _read_first, _settings, render
 from jobsearch.commands.tracker import _company_cap
@@ -62,7 +63,7 @@ def cmd_desk(args: argparse.Namespace) -> int:
         for name, path in _files(ws).items():
             files[name] = path.read_text(encoding="utf-8") if path.is_file() else ""
     with open_tracker(ws) as conn:
-        result, pairs = sync.compare(conn, sheet)
+        result, pairs = sync.compare(conn, sheet, lock.confirms(conn, ws))
         if result.total:
             raise CommandError("run `jobsearch sync` first.\n" + render(result))
         sync.settle(conn, sheet, result, pairs, clock.now)
