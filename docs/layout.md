@@ -4,6 +4,7 @@
 |---|---|
 | `.claude-plugin/plugin.json` | The plugin manifest |
 | `.claude-plugin/marketplace.json` | A one-plugin marketplace, so the repo can be installed directly |
+| `.claude/CLAUDE.md` | A map of this repo for contributors and their agents. Users get `templates/workspace/CLAUDE.md` instead. It isn't at the root because plugin validation rejects one there |
 | `skills/<name>/SKILL.md` | Skills, run as `/jobsearch:<name>`. They own the order of steps and the approval points |
 | `agents/*.md` | Agents for judgment: grading fit, writing, humanizing, claim tracing and auditing transcripts. Each has a tool allowlist with no browser, mail or shell access |
 | `hooks/hooks.json` | The submit lock's hooks. They run `jobsearch hook` on each message and before browser, shell and file actions. One more runs when a session starts, and begins setup for a user with no job search yet |
