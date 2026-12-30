@@ -3,7 +3,7 @@
   "name": "jobsearch",
   "displayName": "Job Search",
   "version": "0.10.1",
-  "description": "A job search for executives, based on jobsearch by Grant Borgognoni. Find jobs on company job boards and LinkedIn, tailor your resume to each one, fill in applications in your browser, and keep every status up to date.",
+  "description": "Spend your job search on interviews, not applications. Get a graded shortlist of executive roles, a resume tailored to each one you pick, and forms filled in for you. You approve every one before it's sent. Based on jobsearch by Grant Borgognoni.",
   "author": {
     "name": "Grant Borgognoni",
     "url": "https://github.com/grantborgognoni"
