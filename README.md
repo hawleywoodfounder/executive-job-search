@@ -1,6 +1,6 @@
 # Executive Job Search
 
-A job search assistant for executives, whether you're between jobs or quietly looking. It runs in Claude Code.
+Spend your job search on interviews, not applications. This assistant finds and grades executive roles, whether you're between jobs or quietly looking. It runs in Claude Code.
 
 Give it your resume. It finds open roles that fit, grades each one, writes a resume for the ones you pick, and fills in the applications. **Nothing is sent until you name it.**
 

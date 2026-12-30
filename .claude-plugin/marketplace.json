@@ -1,6 +1,6 @@
 {
   "name": "exec-jobsearch",
-  "description": "A job search for executives: finds jobs, tailors resumes, fills in applications and tracks their status. Based on jobsearch by Grant Borgognoni.",
+  "description": "Spend your job search on interviews, not applications. Get a graded shortlist of executive roles, a resume tailored to each one you pick, and forms filled in for you. You approve every one before it's sent. Based on jobsearch by Grant Borgognoni.",
   "owner": {
     "name": "hawleywoodfounder",
     "url": "https://github.com/hawleywoodfounder"
